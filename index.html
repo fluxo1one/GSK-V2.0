@@ -1,0 +1,2080 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GSK V2.0 - Gestão de Stock e Lucro</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root {
+            --excel-green: #217346;
+            --excel-light-green: #e7f4e4;
+            --excel-header: #f2f2f2;
+            --excel-border: #d0d0d0;
+            --excel-hover: #e6f3ff;
+            --neon-color: #00ff9d;
+            --dark-bg: #1e1e1e;
+            --success: #28a745;
+            --warning: #ffc107;
+            --danger: #dc3545;
+            --profit: #17a2b8; /* Novo para lucro */
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background-color: #f5f5f5;
+            color: #333;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        /* Estilos da Tela de Iniciação (Splash Screen) */
+        #splash-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            z-index: 1000;
+            transition: opacity 0.5s ease;
+        }
+        
+        #splash-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .logo-container {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .logo {
+            font-size: 3rem;
+            font-weight: bold;
+            color: white;
+            margin-bottom: 15px;
+            text-shadow: 0 0 10px rgba(0, 255, 157, 0.7);
+            display: flex; 
+            justify-content: center;
+            align-items: baseline;
+        }
+
+        .gsk-letter {
+            font-size: 4rem; /* Maior destaque */
+            margin: 0 5px;
+            opacity: 0;
+            animation: letter-in 1s ease-out forwards; /* Animação de entrada */
+            display: inline-block;
+        }
+
+        /* Atraso para animar uma letra após a outra */
+        .gsk-letter:nth-child(1) { animation-delay: 0.2s; } /* G */
+        .gsk-letter:nth-child(2) { animation-delay: 0.4s; } /* S */
+        .gsk-letter:nth-child(3) { animation-delay: 0.6s; } /* K */
+
+        @keyframes letter-in {
+            0% { opacity: 0; transform: translateY(20px) scale(0.8); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            color: #ccc;
+        }
+        
+        .loading-bar {
+            width: 200px;
+            height: 4px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 20px;
+        }
+        
+        .loading-progress {
+            height: 100%;
+            background: var(--neon-color);
+            width: 0%;
+            animation: loading 3s ease-in-out forwards;
+        }
+
+        .gsk-footer {
+            color: #888;
+            font-size: 0.8rem;
+            margin-top: 50px;
+        }
+        
+        @keyframes loading {
+            0% { width: 0%; }
+            100% { width: 100%; }
+        }
+        
+        /* Painel Principal */
+        #main-panel {
+            display: none;
+            padding-top: 20px;
+            animation: fadeIn 0.5s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        .excel-toolbar {
+            background: var(--excel-green);
+            color: white;
+            padding: 12px 15px;
+            display: flex;
+            align-items: center;
+            border-radius: 5px 5px 0 0;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .toolbar-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 8px 12px;
+            margin-right: 8px;
+            border-radius: 3px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+        
+        .toolbar-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        
+        .toolbar-btn i {
+            margin-right: 5px;
+        }
+        
+        .excel-container {
+            background: white;
+            border: 1px solid var(--excel-border);
+            border-radius: 0 0 5px 5px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .excel-tabs {
+            display: flex;
+            background: var(--excel-header);
+            border-bottom: 1px solid var(--excel-border);
+        }
+        
+        .excel-tab {
+            padding: 12px 20px;
+            cursor: pointer;
+            border-right: 1px solid var(--excel-border);
+            background: var(--excel-header);
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+        
+        .excel-tab.active {
+            background: white;
+            border-bottom: 3px solid var(--excel-green);
+            font-weight: bold;
+        }
+        
+        .excel-tab:hover:not(.active) {
+            background: #e0e0e0;
+        }
+        
+        .excel-content {
+            padding: 20px;
+            min-height: 500px;
+        }
+        
+        /* Tabela Excel */
+        .excel-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            font-size: 14px;
+        }
+        
+        .excel-table th {
+            background: var(--excel-header);
+            padding: 12px;
+            text-align: left;
+            border: 1px solid var(--excel-border);
+            font-weight: 600;
+        }
+        
+        .excel-table td {
+            padding: 10px 12px;
+            border: 1px solid var(--excel-border);
+            vertical-align: middle;
+        }
+        
+        .excel-table tr:hover {
+            background: var(--excel-hover);
+        }
+        
+        .excel-table input, .excel-table select {
+            width: 100%;
+            border: none;
+            padding: 6px;
+            background: transparent;
+            font-size: 14px;
+        }
+        
+        .excel-table input:focus, .excel-table select:focus {
+            outline: 2px solid var(--excel-green);
+            background: white;
+        }
+        
+        .cell-actions {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+        }
+        
+        .cell-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: var(--excel-green);
+            font-size: 14px;
+            padding: 5px;
+            border-radius: 3px;
+            transition: all 0.2s;
+        }
+
+        .cell-btn.btn-sell {
+            color: var(--profit);
+        }
+
+        .cell-btn.btn-delete {
+            color: var(--danger);
+        }
+        
+        .cell-btn:hover {
+            background: var(--excel-light-green);
+        }
+        
+        /* Upload de Foto (Estilos omitidos) */
+        
+        /* Botão WhatsApp (Estilos omitidos) */
+        .whatsapp-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            background: #25D366;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            z-index: 100;
+            transition: all 0.3s;
+        }
+        
+        .whatsapp-btn:hover {
+            transform: scale(1.1);
+        }
+        
+        .whatsapp-btn i {
+            color: white;
+            font-size: 28px;
+        }
+        
+        /* Notificações (Estilos omitidos) */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 20px;
+            background: white;
+            border-radius: 5px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transform: translateX(150%);
+            transition: transform 0.3s ease;
+        }
+        
+        .notification.show {
+            transform: translateX(0);
+        }
+        
+        .notification.success {
+            border-left: 4px solid var(--success);
+        }
+        
+        .notification.error {
+            border-left: 4px solid var(--danger);
+        }
+        
+        .notification.warning {
+            border-left: 4px solid var(--warning);
+        }
+        
+        .notification.profit {
+            border-left: 4px solid var(--profit);
+        }
+        
+        .notification i {
+            font-size: 20px;
+        }
+        
+        .notification.success i {
+            color: var(--success);
+        }
+        
+        .notification.error i {
+            color: var(--danger);
+        }
+        
+        .notification.warning i {
+            color: var(--warning);
+        }
+
+        .notification.profit i {
+            color: var(--profit);
+        }
+        
+        /* Filtros */
+        .filter-panel {
+            background: var(--excel-light-green);
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            display: none;
+        }
+        
+        .filter-row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+            align-items: flex-end; /* Alinhar itens */
+        }
+        
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .filter-group label {
+            font-size: 14px;
+            font-weight: 600;
+        }
+        
+        .filter-group select, .filter-group input {
+            padding: 8px;
+            border: 1px solid var(--excel-border);
+            border-radius: 3px;
+            min-width: 150px;
+        }
+        
+        .filter-group select {
+            background: white; /* Assegurar que select está visível */
+        }
+
+        .filter-group input {
+            background: white; /* Assegurar que input está visível */
+        }
+        
+        .filter-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        /* Cards de relatório */
+        .report-grid {
+            display: grid; 
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); 
+            gap: 20px; 
+            margin-bottom: 30px;
+        }
+
+        .report-card {
+            background: white;
+            border: 1px solid var(--excel-border);
+            border-radius: 5px;
+            padding: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        
+        .report-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .report-card h3 {
+            color: var(--excel-green);
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 16px;
+        }
+        
+        .report-card h3 i {
+            font-size: 18px;
+        }
+        
+        .report-card p {
+            margin: 8px 0;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .report-card.profit-card h3 {
+            color: var(--profit);
+        }
+        
+        /* Status badges (Estilos omitidos) */
+        .status-badge {
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .status-badge.available {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status-badge.low {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .status-badge.out {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        /* Modal de Edição/Venda */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+            overflow-y: auto; /* Adicionado para rolagem em telas pequenas */
+        }
+        
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            margin: 20px 0; /* Espaço para modal em tela pequena */
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--excel-border);
+        }
+        
+        .modal-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--excel-green);
+        }
+        
+        .close-modal {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: #666;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+        
+        .form-control {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid var(--excel-border);
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        .form-control:focus {
+            outline: 2px solid var(--excel-green);
+        }
+        
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: var(--excel-green);
+            color: white;
+        }
+
+        .btn-profit {
+            background: var(--profit);
+            color: white;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn:hover {
+            opacity: 0.9;
+        }
+        
+        /* Responsividade (Estilos omitidos) */
+        @media (max-width: 768px) {
+            .logo {
+                font-size: 2rem;
+            }
+            
+            .subtitle {
+                font-size: 1rem;
+            }
+            
+            .excel-toolbar {
+                flex-wrap: wrap;
+                padding: 10px;
+            }
+            
+            .toolbar-btn {
+                margin-bottom: 5px;
+                font-size: 12px;
+                padding: 6px 10px;
+            }
+            
+            .excel-tabs {
+                flex-wrap: wrap;
+            }
+            
+            .excel-tab {
+                padding: 10px 15px;
+                font-size: 14px;
+            }
+            
+            .excel-table {
+                font-size: 12px;
+                /* Forçar rolagem horizontal em telas pequenas */
+                display: block;
+                overflow-x: auto;
+                white-space: nowrap; 
+            }
+            
+            .excel-table th, .excel-table td {
+                padding: 8px;
+            }
+            
+            .filter-row {
+                flex-direction: column;
+            }
+            
+            .filter-group select, .filter-group input {
+                min-width: 100%;
+            }
+            
+            .modal-content {
+                width: 95%;
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="splash-screen">
+        <div class="logo-container">
+            <div class="logo">
+                <span class="gsk-letter">G</span>
+                <span class="gsk-letter">S</span>
+                <span class="gsk-letter">K</span>
+                 V2.0
+            </div>
+            <div class="subtitle">Gestão de Stock e Lucro - Sistema completo de gestão de inventário, vendas e lucro</div>
+            <div class="loading-bar">
+                <div class="loading-progress"></div>
+            </div>
+            <div class="gsk-footer">Copyright &copy; CYN. Todos os direitos reservados.</div>
+        </div>
+    </div>
+    
+    <div id="notification" class="notification">
+        <i class="fas fa-check-circle"></i>
+        <span id="notification-text">Operação realizada com sucesso!</span>
+    </div>
+    
+    <div id="edit-product-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="edit-modal-title">Editar Produto</h3>
+                <button class="close-modal" id="close-edit-modal">&times;</button>
+            </div>
+            <form id="edit-product-form">
+                <input type="hidden" id="edit-product-id">
+                <div class="form-group">
+                    <label for="edit-product-name">Nome do Produto</label>
+                    <input type="text" id="edit-product-name" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="edit-product-cost">Custo Unitário (Preço de Compra - MT)</label>
+                    <input type="number" id="edit-product-cost" class="form-control" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label for="edit-product-price">Preço de Venda (MT)</label>
+                    <input type="number" id="edit-product-price" class="form-control" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label for="edit-product-quantity">Quantidade em Stock</label>
+                    <input type="number" id="edit-product-quantity" class="form-control" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label for="edit-product-category">Categoria</label>
+                    <select id="edit-product-category" class="form-control" required>
+                        <option value="">Selecione...</option>
+                        <option value="Informática">Informática</option>
+                        <option value="Mobiliário">Mobiliário</option>
+                        <option value="Escritório">Escritório</option>
+                        <option value="Serviços">Serviços</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="edit-product-supplier">Fornecedor</label>
+                    <input type="text" id="edit-product-supplier" class="form-control" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="cancel-edit">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="sell-product-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" style="color: var(--profit);"><i class="fas fa-hand-holding-usd"></i> Registar Venda</h3>
+                <button class="close-modal" id="close-sell-modal">&times;</button>
+            </div>
+            <form id="sell-product-form">
+                <input type="hidden" id="sell-product-id">
+                <p>Produto: <strong id="sell-product-name-display"></strong></p>
+                <p>Preço de Venda (Unit.): <strong id="sell-product-price-display"></strong></p>
+                <div class="form-group" style="margin-top: 15px;">
+                    <label for="sell-product-quantity">Quantidade a Vender</label>
+                    <input type="number" id="sell-product-quantity" class="form-control" min="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="sell-product-client">Cliente (Opcional)</label>
+                    <input type="text" id="sell-product-client" class="form-control" placeholder="Nome do Cliente">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="cancel-sell">Cancelar</button>
+                    <button type="submit" class="btn btn-profit">Registar Venda</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="edit-sale-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" style="color: var(--profit);"><i class="fas fa-edit"></i> Editar Venda #<span id="edit-sale-id-display"></span></h3>
+                <button class="close-modal" id="close-edit-sale-modal">&times;</button>
+            </div>
+            <form id="edit-sale-form">
+                <input type="hidden" id="edit-sale-id">
+                <input type="hidden" id="edit-sale-product-id">
+                <input type="hidden" id="edit-sale-original-quantity">
+                <p>Produto: <strong id="edit-sale-product-display"></strong></p>
+                <div class="form-group" style="margin-top: 15px;">
+                    <label for="edit-sale-quantity">Quantidade Vendida</label>
+                    <input type="number" id="edit-sale-quantity" class="form-control" min="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="edit-sale-price">Preço Unitário na Venda (MT)</label>
+                    <input type="number" id="edit-sale-price" class="form-control" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label for="edit-sale-client">Cliente (Opcional)</label>
+                    <input type="text" id="edit-sale-client" class="form-control" placeholder="Nome do Cliente">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="cancel-edit-sale">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <div id="main-panel" class="container">
+        <div class="excel-toolbar">
+            <button class="toolbar-btn" id="new-file-btn">
+                <i class="fas fa-file"></i> Novo Arquivo
+            </button>
+            <button class="toolbar-btn" id="save-btn">
+                <i class="fas fa-save"></i> Salvar
+            </button>
+            <button class="toolbar-btn" id="print-btn">
+                <i class="fas fa-print"></i> Imprimir
+            </button>
+            <button class="toolbar-btn" id="filter-btn">
+                <i class="fas fa-filter"></i> Filtrar Stock
+            </button>
+            <div style="flex-grow: 1;"></div>
+            <button class="toolbar-btn" id="refresh-btn">
+                <i class="fas fa-sync-alt"></i> Atualizar
+            </button>
+        </div>
+        
+        <div class="excel-container">
+            <div class="excel-tabs">
+                <div class="excel-tab active" data-tab="cadastro">Cadastro de Usuários</div>
+                <div class="excel-tab" data-tab="stock">Gestão de Stock</div>
+                <div class="excel-tab" data-tab="vendas">Registo de Vendas</div> 
+                <div class="excel-tab" data-tab="relatorios">Relatórios de Lucro</div>
+            </div>
+            
+            <div class="excel-content">
+                <div id="cadastro" class="excel-tab-content active">
+                    <h2 style="margin-bottom: 15px; color: var(--excel-green); display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-users"></i> Cadastro de Usuários
+                    </h2>
+                    
+                    <table class="excel-table" id="users-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px;">ID</th>
+                                <th>Foto</th>
+                                <th>Nome Completo</th>
+                                <th>E-mail</th>
+                                <th>Telefone</th>
+                                <th>Departamento</th>
+                                <th>Data de Cadastro</th>
+                                <th style="width: 100px;">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-table-body">
+                            </tbody>
+                    </table>
+                    
+                    <button class="toolbar-btn" id="add-user-row" style="margin-top: 15px; background: var(--excel-green); color: white;">
+                        <i class="fas fa-plus"></i> Adicionar Linha
+                    </button>
+                </div>
+                
+                <div id="stock" class="excel-tab-content">
+                    <h2 style="margin-bottom: 15px; color: var(--excel-green); display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-boxes"></i> Gestão de Stock
+                    </h2>
+                    
+                    <div class="filter-panel" id="stock-filter">
+                        <h3 style="margin-bottom: 10px;">Filtrar Produtos</h3>
+                        <div class="filter-row">
+                            <div class="filter-group">
+                                <label for="filter-category">Categoria</label>
+                                <select id="filter-category">
+                                    <option value="">Todas</option>
+                                    <option value="Informática">Informática</option>
+                                    <option value="Mobiliário">Mobiliário</option>
+                                    <option value="Escritório">Escritório</option>
+                                    <option value="Serviços">Serviços</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label for="filter-status">Status</label>
+                                <select id="filter-status">
+                                    <option value="">Todos</option>
+                                    <option value="Disponível">Disponível</option>
+                                    <option value="Stock Baixo">Stock Baixo</option>
+                                    <option value="Esgotado">Esgotado</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label for="filter-supplier">Fornecedor</label>
+                                <input type="text" id="filter-supplier" placeholder="Nome do fornecedor">
+                            </div>
+                        </div>
+                        <div class="filter-actions">
+                            <button class="toolbar-btn" id="apply-filter" style="background: var(--excel-green); color: white;">
+                                <i class="fas fa-check"></i> Aplicar Filtro
+                            </button>
+                            <button class="toolbar-btn" id="clear-filter" style="background: #6c757d; color: white;">
+                                <i class="fas fa-times"></i> Limpar Filtro
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <table class="excel-table" id="stock-table">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Produto</th>
+                                <th>Categoria</th>
+                                <th>Quantidade</th>
+                                <th>Custo Unit. (MT)</th> 
+                                <th>Preço Venda (MT)</th> 
+                                <th>Fornecedor</th>
+                                <th>Data de Entrada</th>
+                                <th>Status</th>
+                                <th style="width: 150px;">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stock-table-body">
+                            </tbody>
+                    </table>
+                    
+                    <button class="toolbar-btn" id="add-product-row" style="margin-top: 15px; background: var(--excel-green); color: white;">
+                        <i class="fas fa-plus"></i> Adicionar Produto
+                    </button>
+                </div>
+
+                <div id="vendas" class="excel-tab-content">
+                    <h2 style="margin-bottom: 15px; color: var(--profit); display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-hand-holding-usd"></i> Registo de Vendas (Movimentações)
+                    </h2>
+                    
+                    <table class="excel-table" id="sales-table">
+                        <thead>
+                            <tr>
+                                <th>ID Venda</th>
+                                <th>Produto</th>
+                                <th>Data da Venda</th>
+                                <th>Quantidade</th>
+                                <th>Preço Total (MT)</th>
+                                <th>Custo Total (MT)</th>
+                                <th>Lucro (MT)</th>
+                                <th>Cliente</th>
+                                <th style="width: 100px;">Ações</th> 
+                            </tr>
+                        </thead>
+                        <tbody id="sales-table-body">
+                            </tbody>
+                    </table>
+                </div>
+                
+                <div id="relatorios" class="excel-tab-content">
+                    <h2 style="margin-bottom: 15px; color: var(--excel-green); display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-chart-bar"></i> Relatórios de Gestão e Lucro
+                    </h2>
+
+                    <div class="filter-panel" style="display: block; background: #f0f8ff;">
+                        <h3 style="margin-bottom: 10px; color: #333;">Filtrar por Período</h3>
+                        <div class="filter-row">
+                            <div class="filter-group">
+                                <label for="report-start-date">Data Inicial</label>
+                                <input type="date" id="report-start-date" class="form-control">
+                            </div>
+                            <div class="filter-group">
+                                <label for="report-end-date">Data Final</label>
+                                <input type="date" id="report-end-date" class="form-control">
+                            </div>
+                            <div class="filter-group">
+                                <button class="toolbar-btn" id="apply-report-filter" style="background: var(--profit); color: white; margin-top: 5px;">
+                                    <i class="fas fa-calendar-alt"></i> Aplicar Período
+                                </button>
+                                <button class="toolbar-btn" id="clear-report-filter" style="background: #6c757d; color: white;">
+                                    <i class="fas fa-times"></i> Limpar Filtro
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="report-grid">
+                        <div class="report-card profit-card">
+                            <h3><i class="fas fa-dollar-sign"></i> Lucro Total (Período)</h3>
+                            <p>Vendas Totais: <span id="total-sales-revenue">0,00 MT</span></p>
+                            <p>Custos Totais: <span id="total-sales-cost">0,00 MT</span></p>
+                            <p style="font-size: 1.5rem; color: var(--profit); font-weight: bold;">Lucro Líquido: <span id="total-profit">0,00 MT</span></p>
+                        </div>
+
+                        <div class="report-card profit-card">
+                            <h3><i class="fas fa-calendar-day"></i> Lucro de Hoje</h3>
+                            <p>Vendas (Hoje): <span id="today-sales">0,00 MT</span></p>
+                            <p>Lucro (Hoje): <span id="today-profit">0,00 MT</span></p>
+                        </div>
+                        
+                        <div class="report-card profit-card">
+                            <h3><i class="fas fa-calendar-alt"></i> Lucro Mensal</h3>
+                            <p>Vendas (Mês): <span id="month-sales">0,00 MT</span></p>
+                            <p>Lucro (Mês): <span id="month-profit">0,00 MT</span></p>
+                        </div>
+
+                        <div class="report-card">
+                            <h3><i class="fas fa-boxes"></i> Resumo de Stock</h3>
+                            <p>Total de Produtos: <span id="total-products">0</span></p>
+                            <p>Valor Total (Custo): <span id="total-cost-value">0,00 MT</span></p>
+                            <p>Produtos com Stock Baixo: <span id="low-stock">0</span></p>
+                        </div>
+                        
+                        <div class="report-card">
+                            <h3><i class="fas fa-users"></i> Usuários</h3>
+                            <p>Total de Usuários: <span id="total-users">0</span></p>
+                            <p>Ativos: <span id="active-users">0</span></p>
+                            <p>Inativos: <span id="inactive-users">0</span></p>
+                        </div>
+                        
+                        <div class="report-card">
+                            <h3><i class="fas fa-chart-pie"></i> Categorias</h3>
+                            <p>Informática: <span id="category-it">0</span> produtos</p>
+                            <p>Mobiliário: <span id="category-furniture">0</span> produtos</p>
+                            <p>Escritório: <span id="category-office">0</span> produtos</p>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 30px;">
+                        <button class="toolbar-btn" id="export-report" style="background: var(--excel-green); color: white;">
+                            <i class="fas fa-file-export"></i> Exportar Relatório PDF
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="whatsapp-btn" id="whatsapp-btn">
+        <i class="fab fa-whatsapp"></i>
+    </div>
+
+    <script>
+        // Formato de moeda local
+        const CURRENCY_FORMAT = { style: 'currency', currency: 'MZN' };
+        
+        // ========== INICIALIZAÇÃO SIMPLIFICADA ==========
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Sistema GSK V2.0 iniciando...');
+            
+            // Simular carregamento de dados do LocalStorage
+            loadInitialData();
+
+            // Mostrar painel principal após 2 segundos
+            setTimeout(function() {
+                const splashScreen = document.getElementById('splash-screen');
+                const mainPanel = document.getElementById('main-panel');
+                
+                // === CORREÇÃO: Esta é a lógica que garante a transição da tela ===
+                splashScreen.classList.add('hidden');
+                mainPanel.style.display = 'block';
+                // ================================================================
+
+                // Inicializar sistema
+                initializeSystem();
+                
+                console.log('Sistema GSK V2.0 carregado com sucesso!');
+            }, 2000); // 2 segundos de atraso para ver a animação
+        });
+
+        // DADOS GLOBAIS
+        let users = [];
+        let nextId = 1;
+        
+        let stock = [];
+        let nextStockId = 1;
+
+        let sales = []; // Array para vendas
+        let nextSaleId = 1;
+
+        // Variáveis de filtro para relatórios
+        let reportStartDate = null;
+        let reportEndDate = null;
+
+        // Função para carregar dados (simulando banco de dados/arquivo)
+        function loadInitialData() {
+            const storedUsers = localStorage.getItem('gsk_users');
+            if (storedUsers) {
+                users = JSON.parse(storedUsers);
+                nextId = users.length > 0 ? Math.max(...users.map(u => u.id)) + 1 : 1;
+            }
+
+            const storedStock = localStorage.getItem('gsk_stock');
+            if (storedStock) {
+                stock = JSON.parse(storedStock);
+                nextStockId = stock.length > 0 ? Math.max(...stock.map(p => p.id)) + 1 : 1;
+            }
+
+            const storedSales = localStorage.getItem('gsk_sales');
+            if (storedSales) {
+                sales = JSON.parse(storedSales);
+                nextSaleId = sales.length > 0 ? Math.max(...sales.map(s => s.id)) + 1 : 1;
+            }
+        }
+
+        // Função para salvar todos os dados
+        function saveAllData() {
+            localStorage.setItem('gsk_users', JSON.stringify(users));
+            localStorage.setItem('gsk_stock', JSON.stringify(stock));
+            localStorage.setItem('gsk_sales', JSON.stringify(sales));
+        }
+
+        // ========== SISTEMA PRINCIPAL ==========
+        function initializeSystem() {
+            // Elementos DOM
+            const excelTabs = document.querySelectorAll('.excel-tab');
+            const tabContents = document.querySelectorAll('.excel-tab-content');
+            const usersTableBody = document.getElementById('users-table-body');
+            const addUserRowBtn = document.getElementById('add-user-row');
+            const whatsappBtn = document.getElementById('whatsapp-btn');
+            const notification = document.getElementById('notification');
+            const notificationText = document.getElementById('notification-text');
+            const filterBtn = document.getElementById('filter-btn');
+            const stockFilter = document.getElementById('stock-filter');
+            const stockTableBody = document.getElementById('stock-table-body');
+            const addProductRowBtn = document.getElementById('add-product-row');
+            const printBtn = document.getElementById('print-btn');
+            const saveBtn = document.getElementById('save-btn');
+            const exportReportBtn = document.getElementById('export-report');
+            const refreshBtn = document.getElementById('refresh-btn');
+            const applyFilterBtn = document.getElementById('apply-filter');
+            const clearFilterBtn = document.getElementById('clear-filter');
+            const newFileBtn = document.getElementById('new-file-btn');
+            const salesTableBody = document.getElementById('sales-table-body'); 
+            const applyReportFilterBtn = document.getElementById('apply-report-filter');
+            const clearReportFilterBtn = document.getElementById('clear-report-filter');
+
+            // Elementos do modal de edição de stock
+            const editProductModal = document.getElementById('edit-product-modal');
+            const closeEditModal = document.getElementById('close-edit-modal');
+            const cancelEdit = document.getElementById('cancel-edit');
+            const editProductForm = document.getElementById('edit-product-form');
+
+            // Elementos do modal de registo de venda
+            const sellProductModal = document.getElementById('sell-product-modal');
+            const closeSellModal = document.getElementById('close-sell-modal');
+            const cancelSell = document.getElementById('cancel-sell');
+            const sellProductForm = document.getElementById('sell-product-form');
+
+            // Elementos do modal de edição de venda (NOVO)
+            const editSaleModal = document.getElementById('edit-sale-modal');
+            const closeEditSaleModal = document.getElementById('close-edit-sale-modal');
+            const cancelEditSale = document.getElementById('cancel-edit-sale');
+            const editSaleForm = document.getElementById('edit-sale-form');
+
+            // ========== FUNÇÕES DO SISTEMA ==========
+            
+            // Mostrar notificação
+            function showNotification(message, type = 'success') {
+                notificationText.textContent = message;
+                // Mapeamento de tipo para classe e ícone
+                const typeMap = {
+                    'success': { class: 'success', icon: 'fas fa-check-circle' },
+                    'error': { class: 'error', icon: 'fas fa-exclamation-circle' },
+                    'warning': { class: 'warning', icon: 'fas fa-exclamation-triangle' },
+                    'profit': { class: 'profit', icon: 'fas fa-dollar-sign' }
+                };
+
+                const { class: className, icon: iconClass } = typeMap[type] || typeMap['success'];
+
+                notification.className = `notification ${className}`;
+                const icon = notification.querySelector('i');
+                icon.className = iconClass;
+                
+                notification.classList.add('show');
+                
+                setTimeout(() => {
+                    notification.classList.remove('show');
+                }, 3000);
+            }
+
+            // Sistema de abas
+            excelTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    excelTabs.forEach(t => t.classList.remove('active'));
+                    tabContents.forEach(tc => tc.classList.remove('active'));
+                    
+                    tab.classList.add('active');
+                    document.getElementById(tab.dataset.tab).classList.add('active');
+                    
+                    if (tab.dataset.tab === 'stock') {
+                        loadStockTable();
+                    } else if (tab.dataset.tab === 'vendas') { 
+                        loadSalesTable();
+                    } else if (tab.dataset.tab === 'relatorios') {
+                        updateReports();
+                    }
+                });
+            });
+
+            // ========== CADASTRO DE USUÁRIOS (MANTIDO) ==========
+            function loadUsersTable() {
+                usersTableBody.innerHTML = '';
+                
+                if (users.length === 0) {
+                    usersTableBody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 20px; color: #666;">Nenhum usuário cadastrado. Clique em "Adicionar Linha" para começar.</td></tr>';
+                    return;
+                }
+                
+                users.forEach(user => {
+                    addUserRowToTable(user);
+                });
+            }
+
+            function addUserRowToTable(user = null) {
+                const row = document.createElement('tr');
+                const isNew = user === null;
+                const id = isNew ? nextId++ : user.id;
+                
+                row.innerHTML = `
+                    <td>${id}</td>
+                    <td class="photo-cell">
+                        <div class="photo-preview" id="photo-preview-${id}">
+                            ${user && user.foto ? 
+                                `<img src="${user.foto}" alt="Foto">` : 
+                                `<i class="fas fa-user" style="color: #ccc;"></i>`
+                            }
+                        </div>
+                        <div class="upload-options">
+                            <input type="file" id="file-upload-${id}" accept="image/*" style="display: none;">
+                            <button type="button" class="upload-btn" onclick="document.getElementById('file-upload-${id}').click()">Arquivo</button>
+                        </div>
+                    </td>
+                    <td><input type="text" value="${user ? user.nome : ''}" placeholder="Nome completo" id="nome-${id}"></td>
+                    <td><input type="email" value="${user ? user.email : ''}" placeholder="E-mail" id="email-${id}"></td>
+                    <td><input type="tel" value="${user ? user.telefone : ''}" placeholder="Telefone" id="telefone-${id}"></td>
+                    <td>
+                        <select id="departamento-${id}">
+                            <option value="">Selecione...</option>
+                            <option value="Vendas" ${user && user.departamento === 'Vendas' ? 'selected' : ''}>Vendas</option>
+                            <option value="Compras" ${user && user.departamento === 'Compras' ? 'selected' : ''}>Compras</option>
+                            <option value="Armazém" ${user && user.departamento === 'Armazém' ? 'selected' : ''}>Armazém</option>
+                            <option value="Administrativo" ${user && user.departamento === 'Administrativo' ? 'selected' : ''}>Administrativo</option>
+                        </select>
+                    </td>
+                    <td>${user ? user.dataCadastro : new Date().toLocaleDateString('pt-BR')}</td>
+                    <td class="cell-actions">
+                        <button class="cell-btn" onclick="saveUser(${id}, ${isNew})" title="Salvar">
+                            <i class="fas fa-save"></i>
+                        </button>
+                        ${!isNew ? `
+                        <button class="cell-btn" onclick="deleteUser(${id})" title="Excluir">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                        ` : ''}
+                    </td>
+                `;
+                
+                usersTableBody.appendChild(row);
+                
+                // Configurar upload de arquivo
+                const fileInput = document.getElementById(`file-upload-${id}`);
+                fileInput.addEventListener('change', function() {
+                    if (this.files && this.files[0]) {
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            const preview = document.getElementById(`photo-preview-${id}`);
+                            preview.innerHTML = `<img src="${e.target.result}" alt="Foto">`;
+                        }
+                        reader.readAsDataURL(this.files[0]);
+                    }
+                });
+            }
+
+            // Funções globais para usuários
+            window.saveUser = function(id, isNew) {
+                const nome = document.getElementById(`nome-${id}`).value;
+                const email = document.getElementById(`email-${id}`).value;
+                const telefone = document.getElementById(`telefone-${id}`).value;
+                const departamento = document.getElementById(`departamento-${id}`).value;
+                
+                let foto = '';
+                const preview = document.getElementById(`photo-preview-${id}`);
+                const img = preview.querySelector('img');
+                if (img) {
+                    foto = img.src;
+                }
+                
+                if (!nome || !email || !telefone || !departamento) {
+                    showNotification('Preencha todos os campos!', 'error');
+                    return;
+                }
+                
+                const userData = {
+                    id,
+                    nome,
+                    email,
+                    telefone,
+                    departamento,
+                    foto,
+                    dataCadastro: new Date().toLocaleString('pt-BR')
+                };
+                
+                if (isNew) {
+                    users.push(userData);
+                } else {
+                    const index = users.findIndex(u => u.id === id);
+                    if (index !== -1) {
+                        users[index] = userData;
+                    }
+                }
+                
+                saveAllData();
+                showNotification('Usuário salvo com sucesso!');
+                
+                if (isNew) {
+                    loadUsersTable();
+                    updateReports();
+                }
+            }
+
+            window.deleteUser = function(id) {
+                if (confirm('Tem certeza que deseja excluir este usuário?')) {
+                    users = users.filter(user => user.id !== id);
+                    saveAllData();
+                    loadUsersTable();
+                    updateReports();
+                    showNotification('Usuário excluído!');
+                }
+            }
+
+            // ========== GESTÃO DE STOCK (COM CUSTO) ==========
+            function loadStockTable() {
+                stockTableBody.innerHTML = '';
+                
+                if (stock.length === 0) {
+                    stockTableBody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 20px; color: #666;">Nenhum produto cadastrado. Clique em "Adicionar Produto" para começar.</td></tr>';
+                    return;
+                }
+                
+                stock.forEach(product => {
+                    const row = document.createElement('tr');
+                    
+                    // Determinar status baseado na quantidade
+                    let status = 'Disponível';
+                    if (product.quantidade <= 5 && product.quantidade > 0) status = 'Stock Baixo';
+                    if (product.quantidade === 0) status = 'Esgotado';
+                    
+                    row.innerHTML = `
+                        <td>${product.codigo}</td>
+                        <td>${product.produto}</td>
+                        <td>${product.categoria}</td>
+                        <td>${product.quantidade}</td>
+                        <td>${product.custo.toLocaleString('pt-BR', CURRENCY_FORMAT)}</td>
+                        <td>${product.preco.toLocaleString('pt-BR', CURRENCY_FORMAT)}</td>
+                        <td>${product.fornecedor}</td>
+                        <td>${product.dataEntrada}</td>
+                        <td>
+                            <span class="status-badge ${status === 'Disponível' ? 'available' : status === 'Stock Baixo' ? 'low' : 'out'}">
+                                ${status}
+                            </span>
+                        </td>
+                        <td class="cell-actions">
+                            <button class="cell-btn btn-sell" onclick="openSellProductModal(${product.id})" title="Registar Venda">
+                                <i class="fas fa-hand-holding-usd"></i>
+                            </button>
+                            <button class="cell-btn" onclick="openEditProductModal(${product.id})" title="Editar">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="cell-btn" onclick="deleteProduct(${product.id})" title="Excluir">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    `;
+                    
+                    stockTableBody.appendChild(row);
+                });
+            }
+
+            // Abrir modal de edição de produto
+            window.openEditProductModal = function(id) {
+                const product = stock.find(p => p.id === id);
+                if (product) {
+                    document.getElementById('edit-modal-title').textContent = `Editar Produto: ${product.produto}`;
+                    document.getElementById('edit-product-id').value = product.id;
+                    document.getElementById('edit-product-name').value = product.produto;
+                    document.getElementById('edit-product-cost').value = product.custo; 
+                    document.getElementById('edit-product-price').value = product.preco;
+                    document.getElementById('edit-product-quantity').value = product.quantidade;
+                    document.getElementById('edit-product-category').value = product.categoria;
+                    document.getElementById('edit-product-supplier').value = product.fornecedor;
+                    
+                    editProductModal.style.display = 'flex';
+                }
+            };
+
+            // Fechar modal de edição de stock
+            function closeEditProductModal() {
+                editProductModal.style.display = 'none';
+                editProductForm.reset();
+            }
+
+            // Salvar alterações do produto
+            editProductForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                
+                const id = parseInt(document.getElementById('edit-product-id').value);
+                const name = document.getElementById('edit-product-name').value;
+                const cost = parseFloat(document.getElementById('edit-product-cost').value); 
+                const price = parseFloat(document.getElementById('edit-product-price').value);
+                const quantity = parseInt(document.getElementById('edit-product-quantity').value);
+                const category = document.getElementById('edit-product-category').value;
+                const supplier = document.getElementById('edit-product-supplier').value;
+                
+                if (!name || isNaN(cost) || isNaN(price) || isNaN(quantity) || !category || !supplier) {
+                    showNotification('Preencha todos os campos corretamente!', 'error');
+                    return;
+                }
+
+                if (cost > price) {
+                    showNotification('O preço de venda deve ser maior ou igual ao preço de custo!', 'warning');
+                    return;
+                }
+                
+                const productIndex = stock.findIndex(p => p.id === id);
+                if (productIndex !== -1) {
+                    stock[productIndex].produto = name;
+                    stock[productIndex].custo = cost; 
+                    stock[productIndex].preco = price;
+                    stock[productIndex].quantidade = quantity;
+                    stock[productIndex].categoria = category;
+                    stock[productIndex].fornecedor = supplier;
+                    
+                    saveAllData();
+                    loadStockTable();
+                    updateReports();
+                    closeEditProductModal();
+                    showNotification('Produto atualizado com sucesso!');
+                }
+            });
+
+            window.deleteProduct = function(id) {
+                if (confirm('Excluir este produto?')) {
+                    stock = stock.filter(product => product.id !== id);
+                    saveAllData();
+                    loadStockTable();
+                    updateReports();
+                    showNotification('Produto excluído!');
+                }
+            };
+
+            // ========== REGISTO DE VENDAS (ATUALIZADO) ==========
+            
+            // Abrir modal de registo de venda
+            window.openSellProductModal = function(id) {
+                const product = stock.find(p => p.id === id);
+                if (product) {
+                    if (product.quantidade <= 0) {
+                        showNotification('Stock Esgotado para este produto!', 'error');
+                        return;
+                    }
+
+                    document.getElementById('sell-product-id').value = product.id;
+                    document.getElementById('sell-product-name-display').textContent = product.produto;
+                    document.getElementById('sell-product-price-display').textContent = product.preco.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                    document.getElementById('sell-product-quantity').value = 1;
+                    document.getElementById('sell-product-quantity').max = product.quantidade;
+                    
+                    sellProductModal.style.display = 'flex';
+                }
+            };
+
+            // Fechar modal de registo de venda
+            function closeSellProductModal() {
+                sellProductModal.style.display = 'none';
+                sellProductForm.reset();
+            }
+
+            // Registrar Venda
+            sellProductForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+
+                const id = parseInt(document.getElementById('sell-product-id').value);
+                const quantity = parseInt(document.getElementById('sell-product-quantity').value);
+                const client = document.getElementById('sell-product-client').value || 'N/A';
+
+                const productIndex = stock.findIndex(p => p.id === id);
+                if (productIndex === -1) {
+                    showNotification('Produto não encontrado!', 'error');
+                    return;
+                }
+
+                const product = stock[productIndex];
+
+                if (isNaN(quantity) || quantity <= 0 || quantity > product.quantidade) {
+                    showNotification(`Quantidade inválida. Stock máximo: ${product.quantidade}`, 'error');
+                    return;
+                }
+
+                // 1. Calcular Lucro e Totais
+                const totalRevenue = product.preco * quantity;
+                const totalCost = product.custo * quantity;
+                const profit = totalRevenue - totalCost;
+
+                // 2. Registrar Venda
+                const newSale = {
+                    id: nextSaleId++,
+                    productId: product.id,
+                    productName: product.produto,
+                    date: new Date().toISOString(),
+                    quantity: quantity,
+                    unitPrice: product.preco,
+                    unitCost: product.custo,
+                    totalRevenue: totalRevenue,
+                    totalCost: totalCost,
+                    profit: profit,
+                    client: client
+                };
+
+                sales.push(newSale);
+
+                // 3. Atualizar Stock
+                product.quantidade -= quantity;
+                stock[productIndex] = product;
+
+                // 4. Salvar e Recarregar
+                saveAllData();
+                loadStockTable();
+                updateReports();
+                loadSalesTable();
+                closeSellProductModal();
+
+                showNotification(`Venda de ${quantity}x ${product.produto} registada! Lucro: ${profit.toLocaleString('pt-BR', CURRENCY_FORMAT)}`, 'profit');
+            });
+
+            // Carregar tabela de vendas
+            function loadSalesTable() {
+                salesTableBody.innerHTML = '';
+
+                if (sales.length === 0) {
+                    salesTableBody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 20px; color: #666;">Nenhuma venda registada.</td></tr>';
+                    return;
+                }
+
+                sales.slice().reverse().forEach(sale => { // Mostrar mais recentes primeiro
+                    const row = document.createElement('tr');
+                    const saleDate = new Date(sale.date).toLocaleString('pt-BR');
+
+                    row.innerHTML = `
+                        <td>#${sale.id}</td>
+                        <td>${sale.productName}</td>
+                        <td>${saleDate}</td>
+                        <td>${sale.quantity}</td>
+                        <td style="color: var(--excel-green);">${sale.totalRevenue.toLocaleString('pt-BR', CURRENCY_FORMAT)}</td>
+                        <td>${sale.totalCost.toLocaleString('pt-BR', CURRENCY_FORMAT)}</td>
+                        <td style="font-weight: bold; color: ${sale.profit > 0 ? 'var(--profit)' : 'var(--danger)'};">${sale.profit.toLocaleString('pt-BR', CURRENCY_FORMAT)}</td>
+                        <td>${sale.client}</td>
+                        <td class="cell-actions">
+                            <button class="cell-btn" onclick="openEditSaleModal(${sale.id})" title="Editar Venda">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="cell-btn btn-delete" onclick="deleteSale(${sale.id})" title="Excluir Venda">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    `;
+                    salesTableBody.appendChild(row);
+                });
+            }
+
+            // ABRIR MODAL DE EDIÇÃO DE VENDA
+            window.openEditSaleModal = function(id) {
+                const sale = sales.find(s => s.id === id);
+                if (sale) {
+                    document.getElementById('edit-sale-id-display').textContent = sale.id;
+                    document.getElementById('edit-sale-id').value = sale.id;
+                    document.getElementById('edit-sale-product-id').value = sale.productId;
+                    document.getElementById('edit-sale-original-quantity').value = sale.quantity;
+                    document.getElementById('edit-sale-product-display').textContent = sale.productName;
+                    document.getElementById('edit-sale-quantity').value = sale.quantity;
+                    document.getElementById('edit-sale-price').value = sale.unitPrice;
+                    document.getElementById('edit-sale-client').value = sale.client === 'N/A' ? '' : sale.client;
+
+                    // Definir max quantidade para garantir que a edição não esgote o stock do produto atualizado
+                    const product = stock.find(p => p.id === sale.productId);
+                    if (product) {
+                        // Max permitido = stock atual + quantidade original da venda
+                        const maxAllowed = product.quantidade + sale.quantity;
+                        document.getElementById('edit-sale-quantity').max = maxAllowed;
+                    }
+                    
+                    editSaleModal.style.display = 'flex';
+                }
+            };
+
+            // FECHAR MODAL DE EDIÇÃO DE VENDA (FUNÇÃO RENOMEADA PARA EVITAR CONFLITO COM VARIÁVEL)
+            function handleCloseEditSaleModal() {
+                editSaleModal.style.display = 'none';
+                editSaleForm.reset();
+            }
+
+            // SALVAR EDIÇÃO DE VENDA (COM RECÁLCULO DE STOCK)
+            editSaleForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+
+                const saleId = parseInt(document.getElementById('edit-sale-id').value);
+                const productId = parseInt(document.getElementById('edit-sale-product-id').value);
+                const originalQuantity = parseInt(document.getElementById('edit-sale-original-quantity').value);
+                const newQuantity = parseInt(document.getElementById('edit-sale-quantity').value);
+                const newPrice = parseFloat(document.getElementById('edit-sale-price').value);
+                const newClient = document.getElementById('edit-sale-client').value || 'N/A';
+
+                const saleIndex = sales.findIndex(s => s.id === saleId);
+                const productIndex = stock.findIndex(p => p.id === productId);
+
+                if (saleIndex === -1 || productIndex === -1) {
+                    showNotification('Erro: Venda ou Produto não encontrado.', 'error');
+                    return;
+                }
+
+                const product = stock[productIndex];
+                const sale = sales[saleIndex];
+                
+                // 1. Recálculo e Ajuste do Stock
+                const quantityDifference = newQuantity - originalQuantity;
+                product.quantidade -= quantityDifference;
+
+                if (product.quantidade < 0) {
+                    showNotification(`Erro: O novo Stock não pode ser negativo. Stock restante: ${product.quantidade + quantityDifference}`, 'error');
+                    // Reverter a mudança de stock
+                    product.quantidade += quantityDifference;
+                    return;
+                }
+
+                // 2. Recálculo dos Valores Financeiros da Venda
+                const totalRevenue = newPrice * newQuantity;
+                const totalCost = product.custo * newQuantity;
+                const profit = totalRevenue - totalCost;
+
+                // 3. Atualizar o Registo de Venda
+                sale.quantity = newQuantity;
+                sale.unitPrice = newPrice;
+                sale.totalRevenue = totalRevenue;
+                sale.totalCost = totalCost;
+                sale.profit = profit;
+                sale.client = newClient;
+
+                // 4. Salvar e Recarregar
+                stock[productIndex] = product;
+                sales[saleIndex] = sale;
+                
+                saveAllData();
+                loadStockTable();
+                updateReports();
+                loadSalesTable();
+                handleCloseEditSaleModal(); // Usa a função corrigida
+                showNotification(`Venda #${saleId} atualizada! Stock e Lucro recalculados.`, 'success');
+            });
+
+            // EXCLUIR REGISTO DE VENDA (COM RETORNO DE STOCK)
+            window.deleteSale = function(id) {
+                if (confirm('Tem certeza que deseja excluir este registo de venda? O stock será devolvido.')) {
+                    const saleIndex = sales.findIndex(s => s.id === id);
+                    if (saleIndex !== -1) {
+                        const saleToDelete = sales[saleIndex];
+                        const productIndex = stock.findIndex(p => p.id === saleToDelete.productId);
+
+                        // Devolver stock
+                        if (productIndex !== -1) {
+                            stock[productIndex].quantidade += saleToDelete.quantity;
+                            showNotification(`Stock de ${saleToDelete.productName} devolvido (+${saleToDelete.quantity}).`, 'warning');
+                        }
+
+                        // Remover venda
+                        sales.splice(saleIndex, 1);
+                        saveAllData();
+                        loadStockTable();
+                        updateReports();
+                        loadSalesTable();
+                        showNotification(`Registo de venda #${id} excluído com sucesso!`, 'error');
+                    }
+                }
+            }
+
+
+            // ========== RELATÓRIOS (ATUALIZADO COM FILTRO DE DATA) ==========
+            function updateReports() {
+                // Obter vendas a serem consideradas (filtradas ou todas)
+                const salesForReport = getFilteredSales();
+
+                // Estatísticas Gerais
+                document.getElementById('total-products').textContent = stock.length;
+                document.getElementById('total-users').textContent = users.length;
+                document.getElementById('active-users').textContent = users.length;
+                document.getElementById('inactive-users').textContent = '0';
+                
+                // Calcular valor total de custo em stock
+                const totalCostValue = stock.reduce((sum, product) => sum + (product.custo * product.quantidade), 0);
+                document.getElementById('total-cost-value').textContent = totalCostValue.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                
+                // Calcular stock baixo
+                const lowStock = stock.filter(product => product.quantidade <= 5 && product.quantidade > 0).length;
+                document.getElementById('low-stock').textContent = lowStock;
+                
+                // Estatísticas por categoria
+                const categoryIt = stock.filter(product => product.categoria === 'Informática').length;
+                const categoryFurniture = stock.filter(product => product.categoria === 'Mobiliário').length;
+                const categoryOffice = stock.filter(product => product.categoria === 'Escritório').length;
+                
+                document.getElementById('category-it').textContent = categoryIt;
+                document.getElementById('category-furniture').textContent = categoryFurniture;
+                document.getElementById('category-office').textContent = categoryOffice;
+
+                // ========== CÁLCULO DE LUCRO (BASEADO NO FILTRO) ==========
+                
+                const today = new Date().toLocaleDateString('pt-BR');
+                const thisMonth = new Date().getMonth();
+                const thisYear = new Date().getFullYear();
+
+                let totalProfitAccumulated = 0;
+                let totalRevenueAccumulated = 0;
+                let totalCostAccumulated = 0;
+                let todayProfit = 0;
+                let todaySales = 0;
+                let monthProfit = 0;
+                let monthSales = 0;
+
+                salesForReport.forEach(sale => {
+                    const saleDate = new Date(sale.date);
+                    const saleDateString = saleDate.toLocaleDateString('pt-BR');
+                    const saleMonth = saleDate.getMonth();
+                    const saleYear = saleDate.getFullYear();
+
+                    totalProfitAccumulated += sale.profit;
+                    totalRevenueAccumulated += sale.totalRevenue;
+                    totalCostAccumulated += sale.totalCost;
+
+                    // Acumulados de Hoje e Mês (SEM o filtro de período, são valores fixos)
+                    if (!reportStartDate && !reportEndDate) {
+                         if (saleDateString === today) {
+                            todayProfit += sale.profit;
+                            todaySales += sale.totalRevenue;
+                        }
+
+                        if (saleMonth === thisMonth && saleYear === thisYear) {
+                            monthProfit += sale.profit;
+                            monthSales += sale.totalRevenue;
+                        }
+                    }
+                });
+
+                // Atualizar Cards de Lucro
+                document.getElementById('total-profit').textContent = totalProfitAccumulated.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                document.getElementById('total-sales-revenue').textContent = totalRevenueAccumulated.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                document.getElementById('total-sales-cost').textContent = totalCostAccumulated.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                
+                if (!reportStartDate && !reportEndDate) {
+                    document.getElementById('today-profit').textContent = todayProfit.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                    document.getElementById('today-sales').textContent = todaySales.toLocaleString('pt-BR', CURRENCY_FORMAT);
+
+                    document.getElementById('month-profit').textContent = monthProfit.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                    document.getElementById('month-sales').textContent = monthSales.toLocaleString('pt-BR', CURRENCY_FORMAT);
+                } else {
+                    document.getElementById('today-profit').textContent = '--';
+                    document.getElementById('today-sales').textContent = '--';
+
+                    document.getElementById('month-profit').textContent = '--';
+                    document.getElementById('month-sales').textContent = '--';
+                    showNotification('Relatórios Diário/Mensal ocultados devido ao filtro de período.', 'warning');
+                }
+            }
+            
+            // FUNÇÃO DE FILTRO DE VENDAS POR DATA
+            function getFilteredSales() {
+                if (!reportStartDate && !reportEndDate) {
+                    return sales;
+                }
+
+                // Converter datas de filtro para timestamp
+                const startTimestamp = reportStartDate ? new Date(reportStartDate).getTime() : 0;
+                // Ajusta para o final do dia
+                const endTimestamp = reportEndDate ? new Date(reportEndDate).setHours(23, 59, 59, 999) : Infinity;
+
+                return sales.filter(sale => {
+                    const saleDateTimestamp = new Date(sale.date).getTime();
+                    return saleDateTimestamp >= startTimestamp && saleDateTimestamp <= endTimestamp;
+                });
+            }
+
+            // FUNÇÃO DE EXPORTAÇÃO PARA PDF
+            function exportToPDF() {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                
+                const salesToExport = getFilteredSales();
+
+                // Título
+                doc.setFontSize(20);
+                doc.setTextColor(33, 115, 70);
+                doc.text('Relatório GSK - Gestão de Stock e Lucro', 105, 15, { align: 'center' });
+                
+                // Período
+                const periodText = (reportStartDate && reportEndDate) 
+                                   ? `Período: ${new Date(reportStartDate).toLocaleDateString('pt-BR')} a ${new Date(reportEndDate).toLocaleDateString('pt-BR')}`
+                                   : 'Período: Completo';
+
+                doc.setFontSize(10);
+                doc.setTextColor(100, 100, 100);
+                doc.text(`Gerado em: ${new Date().toLocaleString('pt-BR')}`, 105, 22, { align: 'center' });
+                doc.text(periodText, 105, 27, { align: 'center' });
+
+                let yPosition = 35;
+
+                // --- Resumo Financeiro ---
+                doc.setFontSize(14);
+                doc.setTextColor(23, 162, 184); // Cor de lucro
+                doc.text('Resumo Financeiro e Lucro', 14, yPosition);
+                
+                doc.setFontSize(10);
+                doc.setTextColor(0, 0, 0);
+                yPosition += 8;
+                doc.text(`Lucro Total (Período): ${document.getElementById('total-profit').textContent}`, 20, yPosition);
+                yPosition += 6;
+                doc.text(`Vendas Totais (Período): ${document.getElementById('total-sales-revenue').textContent}`, 20, yPosition);
+                yPosition += 6;
+                doc.text(`Custos Totais (Período): ${document.getElementById('total-sales-cost').textContent}`, 20, yPosition);
+                
+                yPosition += 12;
+
+                // --- Tabela de Vendas do Período ---
+                doc.setFontSize(14);
+                doc.setTextColor(23, 162, 184);
+                doc.text(`Registo de Vendas (${salesToExport.length} itens)`, 14, yPosition);
+                yPosition += 8;
+
+                if (salesToExport.length > 0) {
+                    const salesData = salesToExport.map(s => [
+                        `#${s.id}`,
+                        s.productName.substring(0, 25),
+                        new Date(s.date).toLocaleDateString('pt-BR'),
+                        s.quantity.toString(),
+                        s.totalRevenue.toLocaleString('pt-BR', { style: 'currency', currency: 'MZN', minimumFractionDigits: 2 }),
+                        s.totalCost.toLocaleString('pt-BR', { style: 'currency', currency: 'MZN', minimumFractionDigits: 2 }),
+                        s.profit.toLocaleString('pt-BR', { style: 'currency', currency: 'MZN', minimumFractionDigits: 2 }),
+                    ]);
+
+                    doc.autoTable({
+                        startY: yPosition,
+                        head: [['ID', 'Produto', 'Data', 'Qtd.', 'Total Venda', 'Total Custo', 'Lucro']],
+                        body: salesData,
+                        theme: 'grid',
+                        headStyles: { fillColor: [240, 248, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+                        styles: { fontSize: 8, cellPadding: 2, overflow: 'linebreak' },
+                        columnStyles: {
+                            3: { halign: 'center' },
+                            4: { halign: 'right' },
+                            5: { halign: 'right' },
+                            6: { halign: 'right', fontStyle: 'bold' }
+                        }
+                    });
+                    
+                    yPosition = doc.lastAutoTable.finalY + 10;
+                }
+                
+                // Resumo de Stock
+                doc.setFontSize(14);
+                doc.setTextColor(33, 115, 70);
+                doc.text('Resumo de Stock', 14, yPosition);
+                
+                doc.setFontSize(10);
+                doc.setTextColor(0, 0, 0);
+                yPosition += 8;
+                doc.text(`Total de Produtos: ${stock.length}`, 20, yPosition);
+                yPosition += 6;
+                doc.text(`Valor Total (Custo em Stock): ${document.getElementById('total-cost-value').textContent}`, 20, yPosition);
+                yPosition += 6;
+                doc.text(`Produtos com Stock Baixo: ${document.getElementById('low-stock').textContent}`, 20, yPosition);
+                
+                yPosition += 15;
+                
+                // Tabela de produtos em stock
+                if (stock.length > 0 && yPosition < 200) {
+                    doc.setFontSize(14);
+                    doc.setTextColor(33, 115, 70);
+                    doc.text('Produtos Atuais em Stock', 14, yPosition);
+                    yPosition += 8;
+                    
+                    const stockData = stock.map(p => [
+                        p.codigo,
+                        p.produto.substring(0, 30),
+                        p.categoria,
+                        p.quantidade.toString(),
+                        p.custo.toLocaleString('pt-BR', { style: 'currency', currency: 'MZN', minimumFractionDigits: 2 }),
+                        p.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'MZN', minimumFractionDigits: 2 }),
+                    ]);
+
+                    doc.autoTable({
+                        startY: yPosition,
+                        head: [['Código', 'Produto', 'Categoria', 'Qtd.', 'Custo Unit.', 'Preço Venda']],
+                        body: stockData,
+                        theme: 'grid',
+                        headStyles: { fillColor: [242, 242, 242], textColor: [0, 0, 0] },
+                        styles: { fontSize: 8, cellPadding: 2, overflow: 'linebreak' },
+                        columnStyles: {
+                            3: { halign: 'center' },
+                            4: { halign: 'right' },
+                            5: { halign: 'right' }
+                        }
+                    });
+                }
+                
+                // Salvar o PDF
+                doc.save(`relatorio-gsk-lucro-${new Date().toISOString().split('T')[0]}.pdf`);
+            }
+
+            // ========== EVENT LISTENERS ==========
+            addUserRowBtn.addEventListener('click', () => {
+                addUserRowToTable();
+            });
+
+            addProductRowBtn.addEventListener('click', () => {
+                const newProduct = {
+                    id: nextStockId++,
+                    codigo: `PRD-${String(nextStockId).padStart(3, '0')}`,
+                    produto: 'Novo Produto',
+                    categoria: 'Informática',
+                    quantidade: 1,
+                    custo: 100.00, 
+                    preco: 150.00, 
+                    fornecedor: 'Novo Fornecedor',
+                    dataEntrada: new Date().toLocaleDateString('pt-BR'),
+                    status: 'Disponível'
+                };
+                
+                stock.push(newProduct);
+                saveAllData();
+                loadStockTable();
+                updateReports();
+                showNotification('Produto adicionado!');
+            });
+
+            filterBtn.addEventListener('click', () => {
+                stockFilter.style.display = stockFilter.style.display === 'none' ? 'block' : 'none';
+            });
+
+            // Lógica de filtro de Stock
+            applyFilterBtn.addEventListener('click', () => {
+                const category = document.getElementById('filter-category').value;
+                const statusFilter = document.getElementById('filter-status').value;
+                const supplier = document.getElementById('filter-supplier').value.toLowerCase();
+                
+                const filteredStock = stock.filter(product => {
+                    let status = 'Disponível';
+                    if (product.quantidade <= 5 && product.quantidade > 0) status = 'Stock Baixo';
+                    if (product.quantidade === 0) status = 'Esgotado';
+
+                    return (!category || product.categoria === category) &&
+                           (!statusFilter || status === statusFilter) &&
+                           (!supplier || product.fornecedor.toLowerCase().includes(supplier));
+                });
+                
+                stockTableBody.innerHTML = '';
+                
+                if (filteredStock.length === 0) {
+                    stockTableBody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 20px; color: #666;">Nenhum produto encontrado.</td></tr>';
+                    return;
+                }
+                
+                filteredStock.forEach(product => {
+                    const row = document.createElement('tr');
+                    let status = 'Disponível';
+                    if (product.quantidade <= 5 && product.quantidade > 0) status = 'Stock Baixo';
+                    if (product.quantidade === 0) status = 'Esgotado';
+                    
+                    row.innerHTML = `
+                        <td>${product.codigo}</td>
+                        <td>${product.produto}</td>
+                        <td>${product.categoria}</td>
+                        <td>${product.quantidade}</td>
+                        <td>${product.custo.toLocaleString('pt-BR', CURRENCY_FORMAT)}</td>
+                        <td>${product.preco.toLocaleString('pt-BR', CURRENCY_FORMAT)}</td>
+                        <td>${product.fornecedor}</td>
+                        <td>${product.dataEntrada}</td>
+                        <td>
+                            <span class="status-badge ${status === 'Disponível' ? 'available' : status === 'Stock Baixo' ? 'low' : 'out'}">
+                                ${status}
+                            </span>
+                        </td>
+                        <td class="cell-actions">
+                            <button class="cell-btn btn-sell" onclick="openSellProductModal(${product.id})" title="Registar Venda">
+                                <i class="fas fa-hand-holding-usd"></i>
+                            </button>
+                            <button class="cell-btn" onclick="openEditProductModal(${product.id})" title="Editar">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="cell-btn" onclick="deleteProduct(${product.id})" title="Excluir">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    `;
+                    
+                    stockTableBody.appendChild(row);
+                });
+                
+                showNotification(`Filtro aplicado: ${filteredStock.length} produto(s)`);
+            });
+
+            clearFilterBtn.addEventListener('click', () => {
+                document.getElementById('filter-category').value = '';
+                document.getElementById('filter-status').value = '';
+                document.getElementById('filter-supplier').value = '';
+                loadStockTable();
+                showNotification('Filtro limpo!');
+            });
+
+            // FILTROS DE RELATÓRIO
+            applyReportFilterBtn.addEventListener('click', () => {
+                const start = document.getElementById('report-start-date').value;
+                const end = document.getElementById('report-end-date').value;
+
+                if (!start || !end) {
+                    showNotification('Selecione as datas inicial e final para filtrar.', 'error');
+                    return;
+                }
+                
+                reportStartDate = start;
+                reportEndDate = end;
+                updateReports();
+                showNotification(`Relatório filtrado de ${new Date(start).toLocaleDateString('pt-BR')} a ${new Date(end).toLocaleDateString('pt-BR')}`, 'profit');
+            });
+
+            clearReportFilterBtn.addEventListener('click', () => {
+                document.getElementById('report-start-date').value = '';
+                document.getElementById('report-end-date').value = '';
+                reportStartDate = null;
+                reportEndDate = null;
+                updateReports();
+                showNotification('Filtro de relatório limpo!', 'warning');
+            });
+
+            saveBtn.addEventListener('click', () => {
+                saveAllData();
+                showNotification('Todos os dados salvos!');
+            });
+
+            printBtn.addEventListener('click', () => {
+                window.print();
+            });
+
+            refreshBtn.addEventListener('click', () => {
+                loadUsersTable();
+                loadStockTable();
+                loadSalesTable();
+                updateReports();
+                showNotification('Sistema atualizado!');
+            });
+
+            exportReportBtn.addEventListener('click', () => {
+                exportToPDF();
+                showNotification('Relatório exportado em PDF!');
+            });
+
+            // Novo arquivo - limpar todos os dados
+            newFileBtn.addEventListener('click', () => {
+                if (confirm('Tem certeza que deseja criar um novo arquivo? Todos os dados serão perdidos.')) {
+                    users = [];
+                    stock = [];
+                    sales = [];
+                    nextId = 1;
+                    nextStockId = 1;
+                    nextSaleId = 1;
+                    reportStartDate = null;
+                    reportEndDate = null;
+                    
+                    localStorage.clear(); // Limpa TUDO
+                    
+                    loadUsersTable();
+                    loadStockTable();
+                    loadSalesTable();
+                    updateReports();
+                    
+                    // Limpar campos de filtro de data
+                    document.getElementById('report-start-date').value = '';
+                    document.getElementById('report-end-date').value = '';
+
+                    showNotification('Novo arquivo criado!');
+                }
+            });
+
+            // Fechar modais
+            closeEditModal.addEventListener('click', closeEditProductModal);
+            cancelEdit.addEventListener('click', closeEditProductModal);
+            closeSellModal.addEventListener('click', closeSellProductModal);
+            cancelSell.addEventListener('click', closeSellProductModal);
+            // CORRIGIDO: Usando a função handleCloseEditSaleModal para evitar conflito
+            closeEditSaleModal.addEventListener('click', handleCloseEditSaleModal); 
+            cancelEditSale.addEventListener('click', handleCloseEditSaleModal);
+
+            // WhatsApp
+            whatsappBtn.addEventListener('click', function() {
+                const phone = "258841994376";
+                const message = "Olá, gostaria de mais informações sobre o sistema GSK de Gestão de Stock e Lucro.";
+                const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+                
+                if (isMobile) {
+                    window.open(`https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`, '_blank');
+                } else {
+                    window.open(`https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`, '_blank');
+                }
+            });
+
+            // ========== INICIALIZAR DADOS ==========
+            loadUsersTable();
+            loadStockTable();
+            loadSalesTable(); 
+            updateReports();
+            
+            showNotification('Sistema GSK V2.0 carregado! Pronto para registar Stock e Vendas.', 'profit');
+        }
+    </script>
+</body>
+</html>
